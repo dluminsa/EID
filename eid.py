@@ -359,7 +359,7 @@ def download_facility(
     username: str,
     password: str,
     search_terms=(),
-) -> tuple[Path, int]:
+) -> tuple[Path | None, int]:
     session = make_session()
     me_data = login(session, username, password)
 
@@ -384,13 +384,14 @@ def download_facility(
     if not df.empty:
         if "testsRequested" in df.columns:
             df = df[df["testsRequested"] != "SCD"]
-        if "scdResult" in df.columns:
-            df = df.drop(columns=["scdResult"])
         pcr_df = get_pcr_types(session, facility_id)
         if not pcr_df.empty:
             df = df.merge(pcr_df, on="id", how="left")
         df.insert(0, "IRRDS_FACILITY_ID", facility_id)
         df.insert(0, "FACILITY", facility)
+
+    if df.empty:
+        return None, 0
 
     FINAL_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     out_file = FINAL_OUTPUT_DIR / f"{facility}.csv"
@@ -443,6 +444,7 @@ def main():
     status = st.empty()
     failures = {}
     successes = []
+    no_data = []
 
     for i, facility in enumerate(facilities, start=1):
         try:
@@ -455,7 +457,10 @@ def main():
                 row["pwd"],
                 search_terms=extra_terms,
             )
-            successes.append({"FACILITY": facility, "ROWS": count, "FILE": str(out_file)})
+            if out_file is None:
+                no_data.append(facility)
+            else:
+                successes.append({"FACILITY": facility, "ROWS": count, "FILE": str(out_file)})
         except Exception as exc:
             failures[facility] = str(exc)
             traceback.print_exc()
@@ -465,6 +470,9 @@ def main():
     if successes:
         st.success(f"Downloaded {len(successes)} facility file(s)")
         st.dataframe(pd.DataFrame(successes))
+
+    if no_data:
+        st.info(f"No data found for {len(no_data)} facility(s): {', '.join(no_data)}")
 
     if failures:
         failed_df = pd.DataFrame(
