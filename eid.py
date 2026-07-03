@@ -382,6 +382,10 @@ def download_facility(
 
     df = flatten_records(all_rows)
     if not df.empty:
+        if "testsRequested" in df.columns:
+            df = df[df["testsRequested"] != "SCD"]
+        if "scdResult" in df.columns:
+            df = df.drop(columns=["scdResult"])
         pcr_df = get_pcr_types(session, facility_id)
         if not pcr_df.empty:
             df = df.merge(pcr_df, on="id", how="left")
